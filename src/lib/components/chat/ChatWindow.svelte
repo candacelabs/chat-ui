@@ -782,7 +782,11 @@
 			// stale invalidation roll back what the stream already reported. A mode
 			// conversation without a stored budget renders as $0.00: the gate treats
 			// it that way, and the readout must say what the gate will do.
-			if (startedInMlMode && (reset || mlAssistant.budget === undefined)) {
+			if (
+				startedInMlMode &&
+				(!page.data.mlCompute || mlBudget) &&
+				(reset || mlAssistant.budget === undefined)
+			) {
 				mlAssistant.setBudget({
 					totalMicroUsd: mlBudget?.totalMicroUsd ?? 0,
 					spentMicroUsd: mlBudget?.spentMicroUsd ?? 0,
@@ -1388,6 +1392,18 @@
 							: "44px"}
 					>
 						{#if ML_ASSISTANT_MODE}
+							{#if mlModeOn && page.data.mlCompute && !page.data.mlBudget}
+								<div class="flex items-center gap-2 px-3 pt-2 text-xs">
+									<span>Docker · {page.data.mlCompute.dockerRuntime}</span>
+									{#if mlTaskRunning && !loading && !shared}
+										<button
+											type="button"
+											class="ml-auto font-medium text-red-600 dark:text-red-400"
+											onclick={() => onstop?.()}>Stop compute</button
+										>
+									{/if}
+								</div>
+							{/if}
 							<MlAssistantStrip
 								visible={mlStripVisible}
 								steps={mlAssistant.steps}

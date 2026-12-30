@@ -4,6 +4,7 @@ import { loginEnabled } from "$lib/server/auth";
 import { config } from "$lib/server/config";
 import type { FeatureFlags } from "$lib/server/api/types";
 import { mlAssistantModelIds } from "$lib/server/mlAssistantModels";
+import { localCompute } from "$lib/server/mlCompute";
 import { mcpSyncStatus } from "$lib/server/mcp/savedSelection";
 
 export const GET: RequestHandler = async ({ locals }) => {
@@ -29,6 +30,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 		transcriptionEnabled: !!config.get("TRANSCRIPTION_MODEL"),
 		taskModelId,
 		mlAssistantModels: mlAssistantModelIds(),
+		mlCompute: localCompute(locals),
 		slackMcpSync: locals.user ? await mcpSyncStatus(locals.user._id) : null,
 	} satisfies FeatureFlags);
 };

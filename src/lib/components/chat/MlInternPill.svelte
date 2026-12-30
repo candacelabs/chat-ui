@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Switch } from "bits-ui";
+	import { page } from "$app/state";
 	import { onDestroy, untrack } from "svelte";
 	import { requireAuthUser } from "$lib/utils/auth";
 	import { useSettingsStore } from "$lib/stores/settings";
@@ -22,7 +23,8 @@
 		const on = enabled;
 		const seen = $settings.mlInternOnboardingSeen;
 		untrack(() => {
-			if (on && wasEnabled === false && !seen) mlAssistant.onboardingOpen = true;
+			if (on && wasEnabled === false && !seen && !page.data.mlCompute)
+				mlAssistant.onboardingOpen = true;
 			wasEnabled = on;
 		});
 	});
