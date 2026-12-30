@@ -80,7 +80,7 @@ async function* textGenerationWithoutTitle(
 	// custom prompt, and get its capabilities regardless of what the model
 	// advertises: the preset is a mode, not a set of defaults to fall back from.
 	// Outside it nothing changes — artifacts stay opt-in per model.
-	const mlAssistant = isMlAssistantConversation(conv);
+	const mlAssistant = isMlAssistantConversation(conv) && !conv.mlCompute;
 
 	// Settle finished jobs before the remaining budget is read anywhere this
 	// turn — the session-context line and the gate must both see refunds land.
@@ -156,7 +156,7 @@ async function* textGenerationWithoutTitle(
 			messages: processedMessages,
 			assistant: ctx.assistant,
 			forceMultimodal: ctx.forceMultimodal,
-			forceTools: mlAssistant || ctx.forceTools,
+			forceTools: isMlAssistantConversation(conv) || ctx.forceTools,
 			provider: ctx.provider,
 			providerIsDefault: ctx.providerIsDefault,
 			reasoningEffort: ctx.reasoningEffort,

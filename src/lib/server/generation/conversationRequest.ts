@@ -29,6 +29,7 @@ import type { TextGenerationContext } from "$lib/server/textGeneration/types";
 import type { McpServerConfig } from "$lib/server/mcp/httpClient";
 import type { McpElicitation } from "$lib/types/McpElicitation";
 import { isMlAssistantConversation } from "$lib/server/mlAssistant";
+import { localCompute } from "$lib/server/mlCompute";
 import { requestProvider } from "$lib/server/requestProvider";
 import { upstreamErrorCode } from "$lib/server/endpoints/openai/providerFallback";
 import { stampMlHarness } from "$lib/server/mlAssistantHarness";
@@ -115,6 +116,13 @@ export async function generateConversationResponse({
 		error(404, "Conversation not found");
 	}
 
+	if (
+		conv.mlCompute &&
+		(!conv.mlCompute.dockerRuntime ||
+			conv.mlCompute.dockerRuntime !== localCompute(locals)?.dockerRuntime)
+	) {
+		error(403, "Local compute unavailable");
+	}
 	// A new generation invalidates any stale stop marker for this conversation.
 	// The abortedGenerations collection is the cross-pod abort channel:
 	// stop-generating upserts a marker, and the watcher in the stream below

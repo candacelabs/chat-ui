@@ -14,6 +14,7 @@ import superjson from "superjson";
 import { ML_ASSISTANT_MODE } from "$lib/utils/mlAssistantFlag";
 import { resolveMlAssistantModel } from "$lib/server/mlAssistantModels";
 import { usdToMicroUsd } from "$lib/utils/mlBudget";
+import { localCompute } from "$lib/server/mlCompute";
 
 export const POST: RequestHandler = async ({ locals, request }) => {
 	const body = await request.text();
@@ -43,6 +44,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 
 	// Only builds that ship ML Assistant mode can start a conversation in it.
 	const isMlAssistant = ML_ASSISTANT_MODE && values.mlAssistant === true;
+	const mlCompute = isMlAssistant ? localCompute(locals) : undefined;
 
 	let model = models.find((m) => (m.id || m.name) === values.model);
 
@@ -102,13 +104,14 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 	// Every mode conversation carries a budget, and it is what the user granted
 	// in the composer — nothing more. No grant means $0: the gate refuses every
 	// submission until the user sets one, so spend authority is never implicit.
-	const mlBudget = isMlAssistant
-		? {
-				totalMicroUsd: usdToMicroUsd(values.mlBudgetUsd ?? 0),
-				spentMicroUsd: 0,
-				reservations: [],
-			}
-		: undefined;
+	const mlBudget =
+		isMlAssistant && !mlCompute
+			? {
+					totalMicroUsd: usdToMicroUsd(values.mlBudgetUsd ?? 0),
+					spentMicroUsd: 0,
+					reservations: [],
+				}
+			: undefined;
 
 	// use provided preprompt or model preprompt
 	values.preprompt ??= model?.preprompt ?? "";
@@ -143,6 +146,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		...(values.fromShare ? { meta: { fromShareId: values.fromShare } } : {}),
 		// Only builds that ship ML Assistant mode can mark a conversation with it.
 		...(isMlAssistant ? { mlAssistant: true } : {}),
+		...(mlCompute ? { mlCompute } : {}),
 		...(isMlAssistant && mlBudget ? { mlBudget } : {}),
 	});
 

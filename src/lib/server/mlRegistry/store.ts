@@ -1,5 +1,7 @@
 import type { ObjectId } from "mongodb";
 import { collections } from "$lib/server/database";
+import { stopCompute } from "$lib/server/mlCompute";
+import { env } from "$env/dynamic/private";
 import type { MlArtefact, MlArtefactKind } from "$lib/types/MlArtefact";
 import type { MlFileRef } from "$lib/types/MlFile";
 import type { ExpectedPush, MlService, MlServiceKind } from "$lib/types/MlService";
@@ -292,6 +294,7 @@ export function recordDashboardArtefact({
 /** the rows have no ttl, so a deleted conversation takes them with it */
 export async function deleteMlRegistry(conversationIds: ObjectId[]): Promise<void> {
 	if (conversationIds.length === 0) return;
+	if (env.ML_ASSISTANT_DOCKER_RUNTIME) await stopCompute(conversationIds);
 	const filter = { conversationId: { $in: conversationIds } };
 	await Promise.all([
 		collections.mlServices.deleteMany(filter),

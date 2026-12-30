@@ -259,7 +259,7 @@ export async function* runMcpFlow({
 	});
 	// Read once: the preset decides the servers, the round budget and which tool
 	// doctrine is sent, and they must all agree within a run.
-	const mlAssistant = isMlAssistantConversation(conv);
+	const mlAssistant = isMlAssistantConversation(conv) && !conv.mlCompute;
 	const harnessEvents = mlAssistant && mlServiceEventsEnabled();
 
 	// Every mode conversation is gated — one without a stored budget is a zero
@@ -433,7 +433,9 @@ export async function* runMcpFlow({
 	// The preset's servers go on after the user's selection has been filtered, so
 	// they survive a selection that excludes them. Anything the user picked on top
 	// still comes through — extra servers are configurable, these are not.
-	if (mlAssistant) {
+	if (conv.mlCompute) {
+		servers = [];
+	} else if (mlAssistant) {
 		servers = withMlAssistantServers(servers);
 		try {
 			logger.debug(
@@ -729,7 +731,8 @@ export async function* runMcpFlow({
 			timezone: userTimezone,
 			mlAssistant,
 		});
-		const stateBlock = mlStateBlockEnabled(conv) ? await buildSessionStateBlock(conv) : undefined;
+		const stateBlock =
+			mlAssistant && mlStateBlockEnabled(conv) ? await buildSessionStateBlock(conv) : undefined;
 		let unreadEnded: SessionStateBlock["ended"] = stateBlock?.ended ?? [];
 
 		// built again, attachments cut, when the provider refuses the request for its size

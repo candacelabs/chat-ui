@@ -5,6 +5,7 @@ import { cancelAllQueuedInputs } from "$lib/server/queuedInputs/store";
 import { error } from "@sveltejs/kit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
+import { stopCompute } from "$lib/server/mlCompute";
 
 const stopPointSchema = z.object({
 	generationId: z.string().uuid(),
@@ -51,6 +52,7 @@ export async function stopConversation({
 	// cancelled before the abort since an ending turn starts whatever is still queued
 	const cancelledQueuedInputs = await cancelAllQueuedInputs(conversationId);
 	await abortRunningTurn(conversationId, stopPoint);
+	if (conversation.mlCompute) await stopCompute([conversationId]);
 
 	return Response.json({ cancelledQueuedInputs });
 }
