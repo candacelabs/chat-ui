@@ -1,5 +1,6 @@
 import { building } from "$app/environment";
 import { config } from "$lib/server/config";
+import { isCodexRelay } from "./endpoints/openai/codexStream";
 import type { ChatTemplateInput } from "$lib/types/Template";
 import { z } from "zod";
 import endpoints, { endpointSchema, type Endpoint } from "./endpoints/endpoints";
@@ -266,7 +267,7 @@ const buildModels = async (): Promise<ProcessedModel[]> => {
 		// Some APIs rate-limit unauthenticated requests more aggressively
 		// The CSF Codex relay serves Responses. Its /models is for the Codex
 		// client, so the operator's pinned ML Intern catalog is authoritative.
-		const response = baseURL.endsWith("/codex-api")
+		const response = isCodexRelay(baseURL)
 			? Response.json({ data: [{ id: "gpt-6.2-sol", providers: [{ supports_tools: true }] }] })
 			: await fetch(`${baseURL}/models`, {
 					headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,

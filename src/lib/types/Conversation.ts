@@ -34,7 +34,7 @@ export interface Conversation extends Timestamps {
 	 * the feature (see `$lib/utils/mlAssistantFlag`).
 	 */
 	mlAssistant?: boolean;
-	mlCompute?: { dockerRuntime: "runc" | "runsc" };
+	mlCompute?: { dockerRuntime: "runc" | "runsc"; deleting?: boolean };
 
 	/**
 	 * Spaces this conversation's artifacts have been deployed to, keyed by the

@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { z } from "zod";
 import { env } from "$env/dynamic/private";
+import { collections } from "$lib/server/database";
 import { ML_ASSISTANT_MODE } from "$lib/utils/mlAssistantFlag";
 import type { ObjectId } from "mongodb";
 import type { Conversation } from "$lib/types/Conversation";
@@ -23,7 +24,14 @@ const launches = new Map<string, Promise<string>>();
 const docker = (args: string[], signal?: AbortSignal) =>
 	exec("docker", args, { signal, timeout: 65_000, maxBuffer: 1_048_576 });
 
-async function start(id: string, runtime: string) {
+async function start(conversationId: ObjectId, runtime: string) {
+	const active = await collections.conversations.findOne({
+		_id: conversationId,
+		"mlCompute.dockerRuntime": runtime,
+		"mlCompute.deleting": { $ne: true },
+	});
+	if (!active) throw new Error("Local compute unavailable");
+	const id = conversationId.toString();
 	const label = `ml-intern.conversation=${id}`;
 	const { stdout: existing } = await docker(["ps", "-aq", "--filter", `label=${label}`]);
 	if (existing.trim()) return existing.trim();
@@ -44,7 +52,7 @@ async function start(id: string, runtime: string) {
 		"--workdir=/src",
 		"--env=HOME=/src",
 		"--tmpfs=/src:rw,exec,uid=1000,gid=1000",
-		"--publish=7860",
+		"--publish=127.0.0.1::7860",
 		"nikolaik/python-nodejs:python3.11-nodejs20",
 		"sleep",
 		"infinity",
@@ -122,7 +130,7 @@ export function computeTool(
 			// Concurrent tool calls in a turn must share a single launch.
 			let launch = launches.get(key);
 			if (!launch) {
-				launch = start(key, target.dockerRuntime).finally(() => launches.delete(key));
+				launch = start(conv._id, target.dockerRuntime).finally(() => launches.delete(key));
 				launches.set(key, launch);
 			}
 			const id = await launch;

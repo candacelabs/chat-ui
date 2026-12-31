@@ -14,6 +14,9 @@ vi.mock("$lib/server/models", () => ({
 vi.mock("$lib/utils/mlAssistantFlag", () => ({ ML_ASSISTANT_MODE: true }));
 
 import { collections, ready } from "$lib/server/database";
+import { config } from "$lib/server/config";
+import { adminTokenManager } from "$lib/server/adminToken";
+import { rebuildIdentity } from "$lib/server/generation/parkedSweeper";
 import { createTestConversation, createTestUser } from "$lib/server/api/__tests__/testHelpers";
 import { generateConversationResponse } from "$lib/server/generation/conversationRequest";
 import { claimTurnStart } from "$lib/server/queuedInputs/drain";
@@ -125,6 +128,45 @@ describe.sequential("a normal send into a busy ML Intern conversation", () => {
 			}
 		}
 	);
+
+	it("requires an active operator session for a queued Codex turn", async () => {
+		const { locals, conversationId } = await busyConversation();
+		const get = config.get.bind(config);
+		const settings = vi
+			.spyOn(config, "get")
+			.mockImplementation((key) =>
+				key === "OPENAI_BASE_URL" ? "https://relay.test/codex-api/" : get(key)
+			);
+		try {
+			await expect(send(locals, conversationId, true)).rejects.toMatchObject({ status: 403 });
+			const userId = locals.user?._id;
+			if (!userId) throw new Error("Expected a test user");
+			await collections.users.updateOne({ _id: userId }, { $set: { isAdmin: true } });
+			const sessionId = locals.sessionId;
+			const active = await rebuildIdentity({ userId, sessionId });
+			expect(active.locals.isAdmin).toBe(true);
+			await collections.sessions.updateOne({ sessionId }, { $set: { expiresAt: new Date(0) } });
+			const expired = await rebuildIdentity({ userId, sessionId });
+			await expect(send(expired.locals, conversationId, true)).rejects.toMatchObject({
+				status: 403,
+			});
+		} finally {
+			settings.mockRestore();
+		}
+	});
+
+	it("restores standalone CLI admin access only while the grant is active", async () => {
+		const grant = vi.spyOn(adminTokenManager, "isAdmin").mockImplementation((id) => id === "cli");
+		try {
+			const active = await rebuildIdentity({ sessionId: "cli" });
+			expect(active.locals.isAdmin).toBe(true);
+			grant.mockReturnValue(false);
+			const revoked = await rebuildIdentity({ sessionId: "cli" });
+			expect(revoked.locals.isAdmin).toBe(false);
+		} finally {
+			grant.mockRestore();
+		}
+	});
 
 	it("is refused while the latest turn runs, and leaves the messages alone", async () => {
 		const { locals, conversationId } = await busyConversation();

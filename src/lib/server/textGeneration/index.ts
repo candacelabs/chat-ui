@@ -24,6 +24,7 @@ import { mlStateBlockEnabled } from "$lib/server/mlRegistry/stateBlock";
 import { AttachmentOverflowError } from "./utils/attachmentBudget";
 import { attachmentBudgetEnabled } from "./utils/attachmentBudgetFlag";
 import type { EndpointMessage } from "../endpoints/endpoints";
+import { assertGenerationAccess } from "../generation/access";
 
 /** Updates that mean the user has already been shown something for this turn. */
 function isVisibleWork(update: MessageUpdate): boolean {
@@ -53,6 +54,7 @@ async function* keepAlive(done: AbortSignal): AsyncGenerator<MessageUpdate, unde
 }
 
 export async function* textGeneration(ctx: TextGenerationContext) {
+	assertGenerationAccess(ctx.conv, ctx.locals);
 	const done = new AbortController();
 
 	const titleGen = generateTitleForConversation(ctx.conv, ctx.locals);

@@ -179,6 +179,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 				shared: false,
 				deployedSpaces: undefined,
 				mlAssistant: isMlAssistant ? true : undefined,
+				mlCompute,
 				mlBudget,
 			}),
 		}),

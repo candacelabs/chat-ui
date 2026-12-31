@@ -7,6 +7,10 @@ import type { ResponseInput, ResponseStreamEvent } from "openai/resources/respon
 import { Stream } from "openai/streaming";
 import type { OpenAiTool } from "$lib/server/mcp/tools";
 
+export function isCodexRelay(baseURL?: string) {
+	return baseURL?.replace(/\/$/, "").endsWith("/codex-api") ?? false;
+}
+
 // The existing CSF relay accepts stateless Responses requests. Keep the UI's
 // normal tool loop and replay the tool call IDs with their corresponding outputs.
 export async function codexStream(
@@ -70,15 +74,17 @@ export async function codexStream(
 			stream: true,
 		}
 	);
-	return new Stream(() => asChatChunks(events), events.controller);
+	return new Stream(() => asChatChunks(events, signal), events.controller);
 }
 
 async function* asChatChunks(
-	events: Stream<ResponseStreamEvent>
+	events: Stream<ResponseStreamEvent>,
+	signal?: AbortSignal
 ): AsyncGenerator<ChatCompletionChunk> {
 	for await (const event of events) {
 		const delta: ChatCompletionChunk.Choice.Delta = {};
-		if (event.type === "response.output_text.delta") delta.content = event.delta;
+		if (event.type === "response.output_text.delta" || event.type === "response.refusal.delta")
+			delta.content = event.delta;
 		else if (event.type === "response.output_item.done" && event.item.type === "function_call") {
 			const { call_id, name, arguments: args } = event.item;
 			delta.tool_calls = [
@@ -89,7 +95,11 @@ async function* asChatChunks(
 					function: { name, arguments: args },
 				},
 			];
-		} else if (event.type === "response.failed" || event.type === "error") {
+		} else if (
+			event.type === "response.failed" ||
+			event.type === "response.incomplete" ||
+			event.type === "error"
+		) {
 			throw new Error("The Codex relay failed the request.");
 		} else if (event.type !== "response.completed") continue;
 		yield {
@@ -101,5 +111,8 @@ async function* asChatChunks(
 				{ index: 0, delta, finish_reason: event.type === "response.completed" ? "stop" : null },
 			],
 		};
+		if (event.type === "response.completed") return;
 	}
+	signal?.throwIfAborted();
+	throw new Error("The Codex relay failed the request.");
 }

@@ -14,7 +14,7 @@ import type {
 	ChatCompletionMessageParam,
 	ChatCompletionMessageToolCall,
 } from "openai/resources/chat/completions";
-import { codexStream } from "../../endpoints/openai/codexStream";
+import { codexStream, isCodexRelay } from "../../endpoints/openai/codexStream";
 import type { Stream } from "openai/streaming";
 import { toToolCallId } from "../utils/toolCallId";
 import type { EndpointMessage } from "../../endpoints/endpoints";
@@ -887,7 +887,7 @@ export async function* runMcpFlow({
 			const createStream = (request: ChatCompletionMessageParam[]) =>
 				withUpstreamRetry(
 					() =>
-						config.OPENAI_BASE_URL?.endsWith("/codex-api")
+						isCodexRelay(config.OPENAI_BASE_URL)
 							? codexStream(openai, request, oaTools, abortSignal)
 							: openai.chat.completions.create(
 									{ ...completionBase, messages: request },

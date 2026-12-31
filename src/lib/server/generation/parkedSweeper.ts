@@ -11,6 +11,7 @@ import { MongoInvalidArgumentError, MongoServerError } from "mongodb";
 import { collections } from "$lib/server/database";
 import { expireReview } from "$lib/server/mlReviews/store";
 import { config } from "$lib/server/config";
+import { adminTokenManager } from "$lib/server/adminToken";
 import { logger } from "$lib/server/logger";
 import { onExit } from "$lib/server/exitHandler";
 import { models } from "$lib/server/models";
@@ -294,12 +295,24 @@ export async function rebuildIdentity(park: Pick<ParkedCall, "userId" | "session
 	if (user?.slackBotTeamId)
 		return { locals: slackLocals(user), settings: null, tokenExpired: false };
 
-	const session = park.userId
-		? await collections.sessions.find({ userId: park.userId }).sort({ updatedAt: -1 }).next()
-		: park.sessionId
-			? await collections.sessions.findOne({ sessionId: park.sessionId })
+	// CLI grants are in memory. OAuth admins must still own the original active session.
+	const cliAdmin = Boolean(park.sessionId && adminTokenManager.isAdmin(park.sessionId));
+	const original =
+		park.userId && park.sessionId && (user?.isAdmin || cliAdmin)
+			? await collections.sessions.findOne({
+					sessionId: park.sessionId,
+					userId: park.userId,
+					expiresAt: { $gt: new Date() },
+				})
 			: null;
-
+	const isAdmin = park.userId ? Boolean(original) : cliAdmin;
+	const session =
+		original ??
+		(park.userId
+			? await collections.sessions.find({ userId: park.userId }).sort({ updatedAt: -1 }).next()
+			: park.sessionId
+				? await collections.sessions.findOne({ sessionId: park.sessionId })
+				: null);
 	const token = session?.oauth?.token;
 	const tokenExpired = Boolean(token?.expiresAt && token.expiresAt.getTime() <= Date.now());
 	const settings = await collections.settings.findOne(
@@ -310,7 +323,7 @@ export async function rebuildIdentity(park: Pick<ParkedCall, "userId" | "session
 		locals: {
 			user,
 			sessionId: session?.sessionId ?? park.sessionId ?? "",
-			isAdmin: false,
+			isAdmin,
 			...(token?.value && !tokenExpired ? { token: token.value } : {}),
 			...(settings?.billingOrganization
 				? { billingOrganization: settings.billingOrganization }
