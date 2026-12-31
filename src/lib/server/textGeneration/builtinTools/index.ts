@@ -1,5 +1,6 @@
 import type { Conversation } from "$lib/types/Conversation";
 import { isMlAssistantConversation } from "$lib/server/mlAssistant";
+import { computeTool } from "$lib/server/mlCompute";
 import { mlVirtualFilesEnabled } from "$lib/server/mlFiles/enabled";
 import { mlServiceEventsEnabled } from "$lib/server/mlRegistry/enabled";
 import { askUserQuestionBuiltin } from "./askUserQuestion";
@@ -37,13 +38,17 @@ export { isNestedAgentTool } from "./nestedAgent";
  * mode) there are no builtin tools at all.
  */
 export function getEnabledBuiltinTools(params: {
-	conv: Pick<Conversation, "_id" | "plan" | "mlAssistant"> &
+	conv: Pick<Conversation, "_id" | "plan" | "mlAssistant" | "mlCompute"> &
 		Partial<Pick<Conversation, "messages">>;
 	/** Hub namespace to name a Trackio Space in; absent when the run has no user. */
 	namespace?: string;
 	hfToken?: string;
 }): BuiltinTool[] {
 	if (!isMlAssistantConversation(params.conv)) return [];
+	const target = params.conv.mlCompute;
+	if (target) {
+		return [askUserQuestionBuiltin, createPlanTool(params.conv), computeTool(params.conv, target)];
+	}
 	// The GitHub tools carry a second condition of their own — they withhold
 	// themselves without a GITHUB_TOKEN — which is still policy, so it lives with
 	// them rather than leaking a config read into this list. The research tool's

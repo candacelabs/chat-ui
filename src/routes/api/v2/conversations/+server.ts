@@ -4,10 +4,7 @@ import type { ObjectId } from "mongodb";
 import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
 import { requireAuth } from "$lib/server/api/utils/requireAuth";
 import { collections } from "$lib/server/database";
-import { deleteMlFilesOf } from "$lib/server/mlFiles/store";
-import { deleteStoredFilesOf } from "$lib/server/files/toolImages";
-import { deleteMlRegistry } from "$lib/server/mlRegistry/store";
-import { deleteMlReviewsOf } from "$lib/server/mlReviews/store";
+import { deleteConversations } from "$lib/server/generation/deleteConversations";
 import { authCondition } from "$lib/server/auth";
 import type { Conversation } from "$lib/types/Conversation";
 import { CONV_NUM_PER_PAGE } from "$lib/constants/pagination";
@@ -59,11 +56,5 @@ export const DELETE: RequestHandler = async ({ locals }) => {
 			.map((conv) => conv._id)
 			.toArray()
 	);
-	const res = await collections.conversations.deleteMany({ _id: { $in: ids } });
-	await deleteMlRegistry(ids);
-	await deleteMlReviewsOf(ids);
-	await deleteMlFilesOf(ids);
-	await deleteStoredFilesOf(ids);
-
-	return superjsonResponse(res.deletedCount);
+	return superjsonResponse(await deleteConversations(ids));
 };

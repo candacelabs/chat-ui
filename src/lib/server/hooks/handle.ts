@@ -15,6 +15,7 @@ import { adminTokenManager } from "$lib/server/adminToken";
 import { isHostLocalhost } from "$lib/server/isURLLocal";
 import { runWithRequestContext, updateRequestContext } from "$lib/server/requestContext";
 import { config, ready } from "$lib/server/config";
+import { isCodexRelay } from "$lib/server/endpoints/openai/codexStream";
 import { isSlackConversationMutation } from "$lib/server/slack/readOnly";
 import { parseRequestOrigin } from "./origin";
 
@@ -165,6 +166,17 @@ export async function handleRequest({ event, resolve }: HandleInput): Promise<Re
 
 			event.locals.isAdmin =
 				event.locals.user?.isAdmin || adminTokenManager.isAdmin(event.locals.sessionId);
+
+			// The local Codex relay spends the operator's account. Its token is
+			// server-side and must only be used by the operator's own session.
+			if (
+				isCodexRelay(config.OPENAI_BASE_URL) &&
+				!event.locals.isAdmin &&
+				event.request.method === "POST" &&
+				event.route.id?.startsWith("/conversation/")
+			) {
+				return errorResponse(403, "This relay requires the operator session.");
+			}
 
 			// CSRF protection
 			const requestContentType = event.request.headers.get("content-type")?.split(";")[0] ?? "";

@@ -1,5 +1,6 @@
 import { building } from "$app/environment";
 import { config } from "$lib/server/config";
+import { isCodexRelay } from "./endpoints/openai/codexStream";
 import type { ChatTemplateInput } from "$lib/types/Template";
 import { z } from "zod";
 import endpoints, { endpointSchema, type Endpoint } from "./endpoints/endpoints";
@@ -264,9 +265,13 @@ const buildModels = async (): Promise<ProcessedModel[]> => {
 
 		// Use auth token from the start if available to avoid rate limiting issues
 		// Some APIs rate-limit unauthenticated requests more aggressively
-		const response = await fetch(`${baseURL}/models`, {
-			headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
-		});
+		// The CSF Codex relay serves Responses. Its /models is for the Codex
+		// client, so the operator's pinned ML Intern catalog is authoritative.
+		const response = isCodexRelay(baseURL)
+			? Response.json({ data: [{ id: "gpt-6.2-sol", providers: [{ supports_tools: true }] }] })
+			: await fetch(`${baseURL}/models`, {
+					headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+				});
 		logger.info({ status: response.status }, "[models] First fetch status");
 		if (!response.ok && response.status === 401 && !authToken) {
 			// If we get 401 and didn't have a token, there's nothing we can do

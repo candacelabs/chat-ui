@@ -3,10 +3,7 @@ import { superjsonResponse } from "$lib/server/api/utils/superjsonResponse";
 import { requireAuth } from "$lib/server/api/utils/requireAuth";
 import { resolveConversation } from "$lib/server/api/utils/resolveConversation";
 import { collections } from "$lib/server/database";
-import { deleteMlFilesOf } from "$lib/server/mlFiles/store";
-import { deleteStoredFilesOf } from "$lib/server/files/toolImages";
-import { deleteMlRegistry } from "$lib/server/mlRegistry/store";
-import { deleteMlReviewsOf } from "$lib/server/mlReviews/store";
+import { deleteConversations } from "$lib/server/generation/deleteConversations";
 import { authCondition } from "$lib/server/auth";
 import { ObjectId } from "mongodb";
 import { validModelIdSchema } from "$lib/server/models";
@@ -66,6 +63,7 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 		shared: conversation.shared,
 		deployedSpaces: "deployedSpaces" in conversation ? conversation.deployedSpaces : undefined,
 		mlAssistant: "mlAssistant" in conversation ? conversation.mlAssistant : undefined,
+		mlCompute: conversation.kind === "owned" ? conversation.mlCompute : undefined,
 		mlBudget: "mlBudget" in conversation ? conversation.mlBudget : undefined,
 		plan: "plan" in conversation ? conversation.plan : undefined,
 		turnState,
@@ -79,18 +77,17 @@ export const DELETE: RequestHandler = async ({ locals, params }) => {
 	if (!ObjectId.isValid(id)) {
 		error(400, "Invalid conversation ID");
 	}
-	const res = await collections.conversations.deleteOne({
-		_id: new ObjectId(id),
-		...authCondition(locals),
-	});
+	const conversation = await collections.conversations.findOne(
+		{
+			_id: new ObjectId(id),
+			...authCondition(locals),
+		},
+		{ projection: { _id: 1 } }
+	);
 
-	if (res.deletedCount === 0) {
+	if (!conversation || !(await deleteConversations([conversation._id]))) {
 		error(404, "Conversation not found");
 	}
-	await deleteMlFilesOf([new ObjectId(id)]);
-	await deleteStoredFilesOf([new ObjectId(id)]);
-	await deleteMlRegistry([new ObjectId(id)]);
-	await deleteMlReviewsOf([new ObjectId(id)]);
 
 	return superjsonResponse({ success: true });
 };

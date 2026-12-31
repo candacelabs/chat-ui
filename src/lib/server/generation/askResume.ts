@@ -267,9 +267,17 @@ export async function resumeAnsweredAsk({
 		return { outcome: "abandoned" };
 	}
 
+	const turnOwner =
+		conv.userId && !conv.sessionId
+			? await collections.turnStates.findOne(
+					{ conversationId, messageId: pending.messageId, userId: conv.userId },
+					{ projection: { sessionId: 1 } }
+				)
+			: null;
+	const sessionId = conv.sessionId ?? turnOwner?.sessionId;
 	const { locals, settings, tokenExpired } = await rebuildIdentity({
 		...(conv.userId ? { userId: conv.userId } : {}),
-		...(conv.sessionId ? { sessionId: conv.sessionId } : {}),
+		...(sessionId ? { sessionId } : {}),
 	});
 
 	// Without it the resumed round loses servers only the browser knows and regains ones the

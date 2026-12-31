@@ -713,7 +713,7 @@
 		// Mark the last assistant message as interrupted locally so
 		// isConversationGenerationActive() immediately returns false,
 		// preventing $loading from re-enabling.
-		if (lastAssistant) {
+		if (lastAssistant && activeGenerationId !== undefined) {
 			lastAssistant.interrupted = true;
 		}
 

@@ -24,6 +24,7 @@ import { mlStateBlockEnabled } from "$lib/server/mlRegistry/stateBlock";
 import { AttachmentOverflowError } from "./utils/attachmentBudget";
 import { attachmentBudgetEnabled } from "./utils/attachmentBudgetFlag";
 import type { EndpointMessage } from "../endpoints/endpoints";
+import { assertGenerationAccess } from "../generation/access";
 
 /** Updates that mean the user has already been shown something for this turn. */
 function isVisibleWork(update: MessageUpdate): boolean {
@@ -53,6 +54,7 @@ async function* keepAlive(done: AbortSignal): AsyncGenerator<MessageUpdate, unde
 }
 
 export async function* textGeneration(ctx: TextGenerationContext) {
+	assertGenerationAccess(ctx.conv, ctx.locals);
 	const done = new AbortController();
 
 	const titleGen = generateTitleForConversation(ctx.conv, ctx.locals);
@@ -80,7 +82,7 @@ async function* textGenerationWithoutTitle(
 	// custom prompt, and get its capabilities regardless of what the model
 	// advertises: the preset is a mode, not a set of defaults to fall back from.
 	// Outside it nothing changes — artifacts stay opt-in per model.
-	const mlAssistant = isMlAssistantConversation(conv);
+	const mlAssistant = isMlAssistantConversation(conv) && !conv.mlCompute;
 
 	// Settle finished jobs before the remaining budget is read anywhere this
 	// turn — the session-context line and the gate must both see refunds land.
@@ -156,7 +158,7 @@ async function* textGenerationWithoutTitle(
 			messages: processedMessages,
 			assistant: ctx.assistant,
 			forceMultimodal: ctx.forceMultimodal,
-			forceTools: mlAssistant || ctx.forceTools,
+			forceTools: isMlAssistantConversation(conv) || ctx.forceTools,
 			provider: ctx.provider,
 			providerIsDefault: ctx.providerIsDefault,
 			reasoningEffort: ctx.reasoningEffort,

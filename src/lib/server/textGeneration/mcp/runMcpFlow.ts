@@ -14,6 +14,7 @@ import type {
 	ChatCompletionMessageParam,
 	ChatCompletionMessageToolCall,
 } from "openai/resources/chat/completions";
+import { codexStream, isCodexRelay } from "../../endpoints/openai/codexStream";
 import type { Stream } from "openai/streaming";
 import { toToolCallId } from "../utils/toolCallId";
 import type { EndpointMessage } from "../../endpoints/endpoints";
@@ -259,7 +260,7 @@ export async function* runMcpFlow({
 	});
 	// Read once: the preset decides the servers, the round budget and which tool
 	// doctrine is sent, and they must all agree within a run.
-	const mlAssistant = isMlAssistantConversation(conv);
+	const mlAssistant = isMlAssistantConversation(conv) && !conv.mlCompute;
 	const harnessEvents = mlAssistant && mlServiceEventsEnabled();
 
 	// Every mode conversation is gated — one without a stored budget is a zero
@@ -433,7 +434,9 @@ export async function* runMcpFlow({
 	// The preset's servers go on after the user's selection has been filtered, so
 	// they survive a selection that excludes them. Anything the user picked on top
 	// still comes through — extra servers are configurable, these are not.
-	if (mlAssistant) {
+	if (conv.mlCompute) {
+		servers = [];
+	} else if (mlAssistant) {
 		servers = withMlAssistantServers(servers);
 		try {
 			logger.debug(
@@ -729,7 +732,8 @@ export async function* runMcpFlow({
 			timezone: userTimezone,
 			mlAssistant,
 		});
-		const stateBlock = mlStateBlockEnabled(conv) ? await buildSessionStateBlock(conv) : undefined;
+		const stateBlock =
+			mlAssistant && mlStateBlockEnabled(conv) ? await buildSessionStateBlock(conv) : undefined;
 		let unreadEnded: SessionStateBlock["ended"] = stateBlock?.ended ?? [];
 
 		// built again, attachments cut, when the provider refuses the request for its size
@@ -883,19 +887,21 @@ export async function* runMcpFlow({
 			const createStream = (request: ChatCompletionMessageParam[]) =>
 				withUpstreamRetry(
 					() =>
-						openai.chat.completions.create(
-							{ ...completionBase, messages: request },
-							{
-								signal: abortSignal,
-								headers: {
-									"ChatUI-Conversation-ID": conv._id.toString(),
-									"X-use-cache": "false",
-									...(config.USE_USER_TOKEN === "true" && locals?.token
-										? { Authorization: `Bearer ${locals.token}` }
-										: {}),
-								},
-							}
-						),
+						isCodexRelay(config.OPENAI_BASE_URL)
+							? codexStream(openai, request, oaTools, abortSignal)
+							: openai.chat.completions.create(
+									{ ...completionBase, messages: request },
+									{
+										signal: abortSignal,
+										headers: {
+											"ChatUI-Conversation-ID": conv._id.toString(),
+											"X-use-cache": "false",
+											...(config.USE_USER_TOKEN === "true" && locals?.token
+												? { Authorization: `Bearer ${locals.token}` }
+												: {}),
+										},
+									}
+								),
 					{
 						signal: abortSignal,
 						onBackoff: (attempt, delayMs, err) =>

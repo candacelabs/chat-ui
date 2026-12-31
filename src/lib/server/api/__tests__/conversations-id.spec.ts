@@ -1,4 +1,5 @@
-import { describe, expect, it, afterEach, beforeAll } from "vitest";
+import { describe, expect, it, afterEach, beforeAll, vi } from "vitest";
+import * as compute from "$lib/server/mlCompute";
 import { ObjectId } from "mongodb";
 import superjson from "superjson";
 import { collections, ready } from "$lib/server/database";
@@ -227,6 +228,29 @@ describe.sequential("GET /api/v2/conversations/[id]", () => {
 describe.sequential("DELETE /api/v2/conversations/[id]", () => {
 	afterEach(async () => {
 		await cleanupTestData();
+	});
+
+	it("blocks late launches and retains a local conversation until cleanup succeeds", async () => {
+		const { locals } = await createTestUser();
+		const mlCompute = { dockerRuntime: "runsc" } as const;
+		const conv = await createTestConversation(locals, { mlAssistant: true, mlCompute });
+		const remove = () => DELETE({ locals, params: { id: conv._id.toString() } } as never);
+		const stop = vi
+			.spyOn(compute, "stopCompute")
+			.mockRejectedValueOnce(new Error("Docker unavailable"));
+		try {
+			await expect(remove()).rejects.toThrow("Docker unavailable");
+			const tool = compute.computeTool(conv, mlCompute);
+			await expect(
+				tool.execute({ command: "true" }, { uuid: "test", toolCallId: "test" })
+			).rejects.toThrow("Local compute unavailable");
+			stop.mockResolvedValueOnce(undefined);
+			expect((await remove()).status).toBe(200);
+			expect(stop).toHaveBeenCalledWith([conv._id]);
+			expect(await collections.conversations.findOne({ _id: conv._id })).toBeNull();
+		} finally {
+			stop.mockRestore();
+		}
 	});
 
 	it("removes owned conversation", async () => {
