@@ -2,35 +2,53 @@ import { config } from "$lib/server/config";
 import type { Session } from "$lib/types/Session";
 import { logger } from "./logger";
 import { v4 } from "uuid";
+import { createHash } from "node:crypto";
+import { addWeeks } from "date-fns";
+import { collections } from "./database";
 
 class AdminTokenManager {
-	private token = config.ADMIN_TOKEN || v4();
-	// contains all session ids that are currently admin sessions
-	private adminSessions: Array<Session["sessionId"]> = [];
+	private token = v4();
+	private readonly instanceId = v4();
 
 	public get enabled() {
 		// if open id is configured, disable the feature
 		return config.ADMIN_CLI_LOGIN === "true";
 	}
-	public isAdmin(sessionId: Session["sessionId"]) {
-		if (!this.enabled) return false;
-		return this.adminSessions.includes(sessionId);
+	private get tokenHash() {
+		return createHash("sha256")
+			.update(config.ADMIN_TOKEN || this.instanceId)
+			.digest("hex");
 	}
 
-	public checkToken(token: string, sessionId: Session["sessionId"]) {
-		if (!this.enabled) return false;
-		if (token === this.token) {
-			logger.info(`[ADMIN] Token validated`);
-			this.adminSessions.push(sessionId);
-			this.token = config.ADMIN_TOKEN || v4();
-			return true;
-		}
-
-		return false;
+	public isAdmin(session: Session | null) {
+		if (!this.enabled || !session?.admin || session.expiresAt <= new Date()) return false;
+		// A configured token can survive a restart. Rotating it invalidates old grants.
+		return session.adminTokenHash === this.tokenHash;
 	}
 
-	public removeSession(sessionId: Session["sessionId"]) {
-		this.adminSessions = this.adminSessions.filter((id) => id !== sessionId);
+	public async checkToken(
+		token: string,
+		sessionId: Session["sessionId"],
+		coupledCookieHash?: string
+	) {
+		if (!this.enabled || !sessionId || token !== (config.ADMIN_TOKEN || this.token)) return false;
+		this.token = v4();
+		const now = new Date();
+		await collections.sessions.updateOne(
+			{ sessionId },
+			{
+				$setOnInsert: { createdAt: now, ...(coupledCookieHash ? { coupledCookieHash } : {}) },
+				$set: {
+					admin: true,
+					adminTokenHash: this.tokenHash,
+					updatedAt: now,
+					expiresAt: addWeeks(now, 2),
+				},
+			},
+			{ upsert: true }
+		);
+		logger.info("[ADMIN] Token validated");
+		return true;
 	}
 
 	public displayToken() {

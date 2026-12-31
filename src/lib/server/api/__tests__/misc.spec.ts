@@ -1,4 +1,10 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { config } from "$lib/server/config";
+import { adminTokenManager } from "$lib/server/adminToken";
+import { logger } from "$lib/server/logger";
+import type { RequestHandler } from "@sveltejs/kit";
+import { POST as validateToken } from "../../../../routes/api/user/validate-token/+server";
+import { POST as logout } from "../../../../routes/logout/+server";
 import superjson from "superjson";
 import { collections, ready } from "$lib/server/database";
 import { createTestLocals, createTestUser, cleanupTestData } from "./testHelpers";
@@ -66,6 +72,52 @@ describe("GET /api/v2/feature-flags", () => {
 
 		expect(data.isAdmin).toBe(true);
 	});
+
+	it.each(["configured", "generated"])(
+		"restores a %s operator grant and revokes it on logout",
+		async (kind) => {
+			const get = config.get.bind(config);
+			const settings = vi.spyOn(config, "get").mockImplementation((key) => {
+				if (key === "ADMIN_CLI_LOGIN") return "true";
+				if (key === "ADMIN_TOKEN") return kind === "configured" ? "test-operator" : "";
+				return get(key);
+			});
+			const log = vi.spyOn(logger, "info").mockImplementation(() => {});
+			try {
+				adminTokenManager.displayToken();
+				const token =
+					kind === "configured"
+						? "test-operator"
+						: String(log.mock.calls[0][0]).split("?token=")[1];
+				const login = await testRequest(validateToken as RequestHandler, {
+					path: "/api/user/validate-token",
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ token }),
+				});
+				expect(await login.json()).toEqual({ valid: true });
+				const cookie = login.headers.get("set-cookie")?.split(";")[0] ?? "";
+				const flags = async (value: string) =>
+					parseResponse<FeatureFlags>(
+						await testRequest(featureFlagsGET, {
+							path: "/api/v2/feature-flags",
+							headers: { cookie: value },
+						})
+					);
+				expect((await flags(cookie)).isAdmin).toBe(true);
+				expect((await flags("")).isAdmin).toBe(false);
+				await testRequest(logout as RequestHandler, {
+					path: "/logout",
+					method: "POST",
+					headers: { cookie },
+				});
+				expect((await flags(cookie)).isAdmin).toBe(false);
+			} finally {
+				log.mockRestore();
+				settings.mockRestore();
+			}
+		}
+	);
 
 	it("serves CORS headers on /api/** when the request carries no Origin", async () => {
 		const res = await testRequest(featureFlagsGET, {
