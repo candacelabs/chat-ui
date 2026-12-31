@@ -59,9 +59,7 @@
 				body: JSON.stringify({
 					model,
 					preprompt:
-						($settings.customPromptsEnabled?.[modelId] ?? true)
-							? $settings.customPrompts[modelId]
-							: "",
+						($settings.customPromptsEnabled?.[model] ?? true) ? $settings.customPrompts[model] : "",
 					// The composer latches the mode before handing the message over, so
 					// the conversation this creates is marked with it from the start.
 					mlAssistant: mlAssistant.taskStarted,
