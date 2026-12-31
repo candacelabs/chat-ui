@@ -116,16 +116,14 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 	// use provided preprompt or model preprompt
 	values.preprompt ??= model?.preprompt ?? "";
 
-	// The ML Assistant preset supplies the whole system prompt at generation time.
-	// Storing nothing here keeps the user's per-model custom prompt out of the
-	// conversation entirely — the endpoint appends a stored system message after
-	// the preprompt, so leaving one would compose the two.
-	if (isMlAssistant) {
+	// The Hub preset supplies its own prompt. Local compute uses the model or user prompt.
+	if (isMlAssistant && !mlCompute) {
 		values.preprompt = "";
 	}
 
 	if (messages && messages.length > 0 && messages[0].from === "system") {
-		messages[0].content = values.preprompt;
+		// Local generation already sends conv.preprompt before the message history.
+		messages[0].content = mlCompute ? "" : values.preprompt;
 	}
 
 	// Always store sanitized titles
