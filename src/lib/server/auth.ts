@@ -124,6 +124,7 @@ export async function findUser(
 ): Promise<{
 	user: User | null;
 	invalidateSession: boolean;
+	isAdmin?: boolean;
 	oauth?: Session["oauth"];
 }> {
 	const session = await collections.sessions.findOne({ sessionId });
@@ -209,7 +210,8 @@ export async function findUser(
 	}
 
 	return {
-		user: await collections.users.findOne({ _id: session.userId }),
+		user: session.userId ? await collections.users.findOne({ _id: session.userId }) : null,
+		isAdmin: adminTokenManager.isAdmin(session),
 		invalidateSession: false,
 		oauth: session.oauth,
 	};
@@ -448,6 +450,9 @@ export async function authenticateRequest(
 
 	if (email) {
 		secretSessionId = sessionId = await sha256(email);
+		const session = adminTokenManager.enabled
+			? await collections.sessions.findOne({ sessionId })
+			: null;
 		return {
 			user: {
 				_id: new ObjectId(sessionId.slice(0, 24)),
@@ -460,7 +465,7 @@ export async function authenticateRequest(
 			},
 			sessionId,
 			secretSessionId,
-			isAdmin: adminTokenManager.isAdmin(sessionId),
+			isAdmin: adminTokenManager.isAdmin(session),
 		};
 	}
 
@@ -484,7 +489,7 @@ export async function authenticateRequest(
 			token: result.oauth?.token?.value,
 			sessionId,
 			secretSessionId,
-			isAdmin: result.user?.isAdmin || adminTokenManager.isAdmin(sessionId),
+			isAdmin: Boolean(result.user?.isAdmin || result.isAdmin),
 		};
 	}
 
@@ -506,7 +511,7 @@ export async function authenticateRequest(
 					sessionId,
 					token,
 					secretSessionId,
-					isAdmin: user.isAdmin || adminTokenManager.isAdmin(sessionId),
+					isAdmin: Boolean(user.isAdmin),
 				};
 			}
 
@@ -542,7 +547,7 @@ export async function authenticateRequest(
 				sessionId,
 				secretSessionId,
 				token,
-				isAdmin: user.isAdmin || adminTokenManager.isAdmin(sessionId),
+				isAdmin: Boolean(user.isAdmin),
 			};
 		}
 	}

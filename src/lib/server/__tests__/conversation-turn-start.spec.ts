@@ -156,15 +156,21 @@ describe.sequential("a normal send into a busy ML Intern conversation", () => {
 	});
 
 	it("restores standalone CLI admin access only while the grant is active", async () => {
-		const grant = vi.spyOn(adminTokenManager, "isAdmin").mockImplementation((id) => id === "cli");
+		const get = config.get.bind(config);
+		const settings = vi.spyOn(config, "get").mockImplementation((key) => {
+			if (key === "ADMIN_CLI_LOGIN") return "true";
+			if (key === "ADMIN_TOKEN") return "test-operator";
+			return get(key);
+		});
 		try {
+			expect(await adminTokenManager.checkToken("test-operator", "cli")).toBe(true);
 			const active = await rebuildIdentity({ sessionId: "cli" });
 			expect(active.locals.isAdmin).toBe(true);
-			grant.mockReturnValue(false);
+			await collections.sessions.deleteOne({ sessionId: "cli" });
 			const revoked = await rebuildIdentity({ sessionId: "cli" });
 			expect(revoked.locals.isAdmin).toBe(false);
 		} finally {
-			grant.mockRestore();
+			settings.mockRestore();
 		}
 	});
 

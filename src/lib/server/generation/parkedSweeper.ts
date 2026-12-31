@@ -295,24 +295,19 @@ export async function rebuildIdentity(park: Pick<ParkedCall, "userId" | "session
 	if (user?.slackBotTeamId)
 		return { locals: slackLocals(user), settings: null, tokenExpired: false };
 
-	// CLI grants are in memory. OAuth admins must still own the original active session.
-	const cliAdmin = Boolean(park.sessionId && adminTokenManager.isAdmin(park.sessionId));
-	const original =
-		park.userId && park.sessionId && (user?.isAdmin || cliAdmin)
-			? await collections.sessions.findOne({
-					sessionId: park.sessionId,
-					userId: park.userId,
-					expiresAt: { $gt: new Date() },
-				})
-			: null;
-	const isAdmin = park.userId ? Boolean(original) : cliAdmin;
+	// Only the original active session can authorize a queued or resumed turn.
+	const original = park.sessionId
+		? await collections.sessions.findOne({
+				sessionId: park.sessionId,
+				userId: park.userId ?? { $exists: false },
+				expiresAt: { $gt: new Date() },
+			})
+		: null;
+	const isAdmin = Boolean(original && (user?.isAdmin || adminTokenManager.isAdmin(original)));
 	const session =
-		original ??
-		(park.userId
-			? await collections.sessions.find({ userId: park.userId }).sort({ updatedAt: -1 }).next()
-			: park.sessionId
-				? await collections.sessions.findOne({ sessionId: park.sessionId })
-				: null);
+		isAdmin || !park.userId
+			? original
+			: await collections.sessions.find({ userId: park.userId }).sort({ updatedAt: -1 }).next();
 	const token = session?.oauth?.token;
 	const tokenExpired = Boolean(token?.expiresAt && token.expiresAt.getTime() <= Date.now());
 	const settings = await collections.settings.findOne(

@@ -188,12 +188,16 @@
 		if (page.url.searchParams.has("token")) {
 			const token = page.url.searchParams.get("token");
 
-			await fetch(`${base}/api/user/validate-token`, {
+			const validated = await fetch(`${base}/api/user/validate-token`, {
 				method: "POST",
 				body: JSON.stringify({ token }),
-			}).then(() => {
-				goto(`${base}/`, { invalidateAll: true });
-			});
+			})
+				.then((response) => response.json())
+				.catch(() => null);
+			await goto(`${base}/`, { invalidateAll: true, replaceState: true });
+			if (!validated?.valid || !page.data.isAdmin) {
+				error.set("Operator sign-in failed. Open the current operator link in this browser.");
+			}
 		}
 
 		window.addEventListener("keydown", onKeydown, { capture: true });
