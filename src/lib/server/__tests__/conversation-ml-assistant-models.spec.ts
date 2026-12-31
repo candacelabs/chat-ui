@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { env } from "$env/dynamic/private";
 
 const { FAKE_MODELS, mlSet } = vi.hoisted(() => ({
 	FAKE_MODELS: ["zai-org/GLM-5.3-Flash", "moonshotai/Kimi-K3", "omni"].map((id) => ({
@@ -65,6 +66,31 @@ describe.sequential("ML Intern conversations run on the fixed model set", () => 
 		const conv = await create(locals, { model: "omni", mlAssistant: true });
 		expect(conv?.model).toBe("zai-org/GLM-5.3-Flash");
 		expect(conv?.mlAssistant).toBe(true);
+	});
+
+	it("uses the resolved model prompt once for local compute and accepts an override", async () => {
+		const { locals } = await createTestUser();
+		const runtime = env.ML_ASSISTANT_DOCKER_RUNTIME;
+		const original = FAKE_MODELS[0].preprompt;
+		try {
+			env.ML_ASSISTANT_DOCKER_RUNTIME = "runsc";
+			FAKE_MODELS[0].preprompt = "Local workspace";
+			const request = { model: "omni", mlAssistant: true };
+			const admin = { ...locals, isAdmin: true };
+			const local = await create(admin, request);
+			expect(local?.preprompt).toBe("Local workspace");
+			expect(local?.messages[0].content).toBe("");
+			const custom = await create(admin, { ...request, preprompt: "Custom" });
+			expect(custom?.preprompt).toBe("Custom");
+			expect(custom?.messages[0].content).toBe("");
+			const disabled = await create(admin, { ...request, preprompt: "" });
+			expect(disabled?.preprompt).toBe("");
+			const hub = await create(locals, request);
+			expect(hub?.preprompt).toBe("");
+		} finally {
+			env.ML_ASSISTANT_DOCKER_RUNTIME = runtime;
+			FAKE_MODELS[0].preprompt = original;
+		}
 	});
 
 	it("keeps a listed model", async () => {
