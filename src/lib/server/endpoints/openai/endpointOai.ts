@@ -19,6 +19,7 @@ import { historyWindowEnabled } from "$lib/server/textGeneration/utils/historyWi
 import { windowLimitChars } from "$lib/server/textGeneration/utils/historyWindow";
 import { prepareAttachments } from "$lib/server/textGeneration/utils/attachmentBudget";
 import { fetchWithProviderFallback } from "./providerFallback";
+import { codexStream } from "./codexStream";
 import { inferenceBillingHeaders } from "$lib/server/billing";
 // uuid import removed (no tool call ids)
 
@@ -284,6 +285,10 @@ export async function endpointOai(
 
 			// Handle both streaming and non-streaming responses with appropriate processors
 			if (streamingSupported) {
+				if (baseURL.endsWith("/codex-api")) {
+					const stream = await codexStream(openai, messagesOpenAI, [], abortSignal);
+					return openAIChatToTextGenerationStream(stream, () => routerMetadata);
+				}
 				const openChatAICompletion = await openai.chat.completions.create(
 					body as ChatCompletionCreateParamsStreaming,
 					{
